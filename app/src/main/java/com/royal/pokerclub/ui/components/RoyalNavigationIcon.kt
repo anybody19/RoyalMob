@@ -14,10 +14,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-enum class RoyalNavigationIconType { HOME, TOURNAMENTS, RESULTS, RATING, PROFILE, ADMIN, CLOCK }
+enum class RoyalNavigationIconType { HOME, TOURNAMENTS, RESULTS, RATING, PROFILE, ADMIN, CLOCK, NEWS }
 
 @Composable
-fun RoyalNavigationIcon(type: RoyalNavigationIconType, tint: Color, size: Dp = 28.dp, modifier: Modifier = Modifier) {
+fun RoyalNavigationIcon(type: RoyalNavigationIconType, tint: Color, modifier: Modifier = Modifier, size: Dp = 28.dp) {
     Canvas(modifier.size(size)) {
         val stroke = this.size.minDimension * 0.085f
         val style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -127,6 +127,23 @@ fun RoyalNavigationIcon(type: RoyalNavigationIconType, tint: Color, size: Dp = 2
                 listOf(Offset(w * 0.11f, h * 0.22f), Offset(w * 0.39f, h * 0.19f), Offset(w * 0.62f, h * 0.19f), Offset(w * 0.90f, h * 0.22f)).forEach {
                     drawCircle(tint, radius = stroke * 0.72f, center = it)
                 }
+            }
+            RoyalNavigationIconType.NEWS -> {
+                val path = Path().apply {
+                    moveTo(w * 0.18f, h * 0.16f)
+                    lineTo(w * 0.82f, h * 0.16f)
+                    lineTo(w * 0.82f, h * 0.74f)
+                    lineTo(w * 0.58f, h * 0.74f)
+                    lineTo(w * 0.40f, h * 0.90f)
+                    lineTo(w * 0.40f, h * 0.74f)
+                    lineTo(w * 0.18f, h * 0.74f)
+                    close()
+                    moveTo(w * 0.30f, h * 0.36f)
+                    lineTo(w * 0.70f, h * 0.36f)
+                    moveTo(w * 0.30f, h * 0.52f)
+                    lineTo(w * 0.61f, h * 0.52f)
+                }
+                drawPath(path, tint, style = style)
             }
             RoyalNavigationIconType.CLOCK -> {
                 drawCircle(tint, radius = w * 0.37f, center = Offset(w * 0.5f, h * 0.5f), style = style)

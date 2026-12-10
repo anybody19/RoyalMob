@@ -14,6 +14,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.royal.pokerclub.data.repository.SupabasePlayerStatsRepository
+import com.royal.pokerclub.data.repository.SupabaseAnnouncementRepository
+import com.royal.pokerclub.data.repository.SupabaseBlindStructureRepository
+import com.royal.pokerclub.data.repository.SupabaseTournamentResultsRepository
 import com.royal.pokerclub.ui.screens.home.HomeScreen
 import com.royal.pokerclub.ui.screens.profile.ProfileScreen
 import com.royal.pokerclub.ui.screens.profile.ProfileEditScreen
@@ -24,8 +28,13 @@ import com.royal.pokerclub.ui.theme.RoyalBlack
 import com.royal.pokerclub.ui.theme.RoyalGraphite
 import com.royal.pokerclub.ui.theme.RoyalLightGold
 import com.royal.pokerclub.ui.theme.RoyalGold
+import com.royal.pokerclub.ui.theme.RoyalGoldText
+import com.royal.pokerclub.ui.theme.RoyalCashmere
+import com.royal.pokerclub.ui.theme.RoyalMilk
 import com.royal.pokerclub.ui.theme.RoyalMuted
+import com.royal.pokerclub.ui.theme.RoyalText
 import com.royal.pokerclub.domain.repository.AccountRepository
+import com.royal.pokerclub.domain.repository.AnnouncementRepository
 import com.royal.pokerclub.domain.repository.TournamentRepository
 import com.royal.pokerclub.domain.model.User
 import io.github.jan.supabase.postgrest.exception.PostgrestRestException
@@ -49,6 +58,10 @@ private enum class Section(val title: String, val icon: RoyalNavigationIconType)
 fun RoyalApp(repository: AccountRepository, tournamentRepository: TournamentRepository, tournamentViewModel: TournamentViewModel, authCallbackVersion: Int = 0) {
     var selected by remember { mutableStateOf(Section.HOME) }
     var editingProfile by remember { mutableStateOf(false) }
+    val playerStatsRepository = remember { SupabasePlayerStatsRepository() }
+    val announcementRepository = remember { SupabaseAnnouncementRepository() }
+    val blindStructureRepository = remember { SupabaseBlindStructureRepository() }
+    val resultsRepository = remember { SupabaseTournamentResultsRepository() }
     val scope = rememberCoroutineScope()
     var sessionChecked by remember { mutableStateOf(false) }
     var signedIn by remember { mutableStateOf(false) }
@@ -87,7 +100,7 @@ fun RoyalApp(repository: AccountRepository, tournamentRepository: TournamentRepo
     }
 
     if (!sessionChecked) {
-        Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator(color = RoyalLightGold) }
+        Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator(color = RoyalGold) }
         return
     }
     if (!signedIn) {
@@ -154,8 +167,8 @@ fun RoyalApp(repository: AccountRepository, tournamentRepository: TournamentRepo
     val nextRegisteredTournament = tournamentViewModel.state.tournaments.firstOrNull { it.id in activeRegistrationIds }
     val user = currentProfile ?: User(repository.currentUserId().orEmpty(), "")
 
-    Scaffold(containerColor = RoyalBlack, bottomBar = {
-        NavigationBar(containerColor = RoyalGraphite, tonalElevation = 0.dp) {
+    Scaffold(containerColor = RoyalCashmere, bottomBar = {
+        NavigationBar(containerColor = RoyalMilk, tonalElevation = 0.dp) {
             Section.values().filter { it != Section.ADMIN || isAdmin }.forEach { section ->
                 NavigationBarItem(selected == section, onClick = {
                     if (section == Section.ADMIN) {
@@ -172,21 +185,21 @@ fun RoyalApp(repository: AccountRepository, tournamentRepository: TournamentRepo
                         selected = section
                     }
                 },
-                    icon = { Box(Modifier.size(34.dp), contentAlignment = androidx.compose.ui.Alignment.Center) { RoyalNavigationIcon(section.icon, RoyalGold, if (section == Section.ADMIN) 32.dp else 30.dp) } },
+                    icon = { Box(Modifier.size(34.dp), contentAlignment = androidx.compose.ui.Alignment.Center) { RoyalNavigationIcon(section.icon, if (selected == section) RoyalLightGold else RoyalGoldText, size = if (section == Section.ADMIN) 32.dp else 30.dp) } },
                     label = { Text(section.title, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium) },
-                    colors = NavigationBarItemDefaults.colors(selectedIconColor = RoyalGold, selectedTextColor = RoyalLightGold,
-                        unselectedIconColor = RoyalGold, unselectedTextColor = RoyalLightGold, indicatorColor = RoyalGold.copy(alpha = 0.20f)))
+                    colors = NavigationBarItemDefaults.colors(selectedIconColor = RoyalLightGold, selectedTextColor = RoyalGoldText,
+                        unselectedIconColor = RoyalGoldText, unselectedTextColor = RoyalText, indicatorColor = RoyalGold))
             }
         }
     }) { padding ->
         when (selected) {
-            Section.HOME -> HomeScreen(tournamentViewModel, user, repository::downloadAvatar, Modifier.padding(padding), onProfileClick = { selected = Section.PROFILE })
+            Section.HOME -> HomeScreen(tournamentViewModel, user, repository::downloadAvatar, Modifier.padding(padding), onProfileClick = { selected = Section.PROFILE }, announcementRepository = announcementRepository)
             Section.EVENTS -> TournamentsScreen(tournamentViewModel, Modifier.padding(padding))
-            Section.RANKING -> RatingScreen(Modifier.padding(padding))
+            Section.RANKING -> RatingScreen(user.id, playerStatsRepository, repository::downloadAvatar, Modifier.padding(padding))
             Section.PROFILE -> if (editingProfile) {
                 ProfileEditScreen(user, repository, Modifier.padding(padding), onProfileUpdated = { currentProfile = it }, onBack = { editingProfile = false })
             } else {
-                ProfileScreen(user, nextRegisteredTournament, repository::downloadAvatar, Modifier.padding(padding), onEditProfile = { editingProfile = true }, onSignOut = {
+                ProfileScreen(user, nextRegisteredTournament, repository::downloadAvatar, playerStatsRepository, Modifier.padding(padding), onEditProfile = { editingProfile = true }, onSignOut = {
                     scope.launch {
                         busy = true
                         try {
@@ -202,7 +215,7 @@ fun RoyalApp(repository: AccountRepository, tournamentRepository: TournamentRepo
                     }
                 })
             }
-            Section.ADMIN -> if (isAdmin) AdminScreen(tournamentRepository, Modifier.padding(padding)) else HomeScreen(tournamentViewModel, user, repository::downloadAvatar, Modifier.padding(padding), onProfileClick = { selected = Section.PROFILE })
+            Section.ADMIN -> if (isAdmin) AdminScreen(tournamentRepository, announcementRepository, blindStructureRepository, resultsRepository, playerStatsRepository, user.id, repository::downloadAvatar, Modifier.padding(padding)) else HomeScreen(tournamentViewModel, user, repository::downloadAvatar, Modifier.padding(padding), onProfileClick = { selected = Section.PROFILE }, announcementRepository = announcementRepository)
         }
     }
 }

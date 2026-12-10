@@ -5,11 +5,33 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.ExperimentalTextApi
 import com.royal.pokerclub.R
 import androidx.compose.ui.unit.sp
 
-private val Manrope = FontFamily(Font(R.font.manrope, FontWeight.Normal))
-val RoyalDisplayFont = FontFamily(Font(R.font.cormorant_garamond, FontWeight.Normal))
+@OptIn(ExperimentalTextApi::class)
+private fun variableFont(resource: Int, weight: Int) = Font(
+    resource,
+    FontWeight(weight),
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight))
+)
+
+val RoyalTextFont = FontFamily(
+    variableFont(R.font.manrope, 400),
+    variableFont(R.font.manrope, 500),
+    variableFont(R.font.manrope, 600),
+    variableFont(R.font.manrope, 700),
+    variableFont(R.font.manrope, 800),
+    variableFont(R.font.manrope, 900)
+)
+
+val RoyalDisplayFont = FontFamily(
+    variableFont(R.font.cormorant_garamond, 400),
+    variableFont(R.font.cormorant_garamond, 500),
+    variableFont(R.font.cormorant_garamond, 600),
+    variableFont(R.font.cormorant_garamond, 700)
+)
 
 val Typography = Typography().copy(
     displayLarge = TextStyle(fontFamily = RoyalDisplayFont, fontWeight = FontWeight.Medium),
@@ -18,19 +40,19 @@ val Typography = Typography().copy(
     headlineLarge = TextStyle(fontFamily = RoyalDisplayFont, fontWeight = FontWeight.Medium),
     headlineMedium = TextStyle(fontFamily = RoyalDisplayFont, fontWeight = FontWeight.Medium),
     headlineSmall = TextStyle(fontFamily = RoyalDisplayFont, fontWeight = FontWeight.Medium),
-    titleLarge = TextStyle(fontFamily = RoyalDisplayFont, fontWeight = FontWeight.Medium),
-    titleMedium = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Medium),
-    titleSmall = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Medium),
+    titleLarge = TextStyle(fontFamily = RoyalTextFont, fontWeight = FontWeight.SemiBold, fontSize = 22.sp),
+    titleMedium = TextStyle(fontFamily = RoyalTextFont, fontWeight = FontWeight.SemiBold),
+    titleSmall = TextStyle(fontFamily = RoyalTextFont, fontWeight = FontWeight.Medium),
     bodyLarge = TextStyle(
-        fontFamily = Manrope,
+        fontFamily = RoyalTextFont,
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
         lineHeight = 24.sp,
         letterSpacing = 0.5.sp
     ),
-    bodyMedium = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Normal),
-    bodySmall = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Normal),
-    labelLarge = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.SemiBold),
-    labelMedium = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Medium)
+    bodyMedium = TextStyle(fontFamily = RoyalTextFont, fontWeight = FontWeight.Normal, fontSize = 14.sp),
+    bodySmall = TextStyle(fontFamily = RoyalTextFont, fontWeight = FontWeight.Normal, fontSize = 12.sp),
+    labelLarge = TextStyle(fontFamily = RoyalTextFont, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+    labelMedium = TextStyle(fontFamily = RoyalTextFont, fontWeight = FontWeight.Medium, fontSize = 13.sp),
+    labelSmall = TextStyle(fontFamily = RoyalTextFont, fontWeight = FontWeight.Medium, fontSize = 12.sp)
 )

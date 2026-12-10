@@ -1,34 +1,117 @@
 package com.royal.pokerclub.ui.screens.rating
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.royal.pokerclub.domain.model.PlayerPerformance
+import com.royal.pokerclub.domain.repository.PlayerStatsRepository
+import com.royal.pokerclub.ui.components.RoyalAvatar
 import com.royal.pokerclub.ui.components.ScreenHeader
+import com.royal.pokerclub.ui.theme.RoyalCardBorder
 import com.royal.pokerclub.ui.theme.RoyalCard
+import com.royal.pokerclub.ui.theme.RoyalBackdrop
 import com.royal.pokerclub.ui.theme.RoyalGold
+import com.royal.pokerclub.ui.theme.RoyalGoldText
 import com.royal.pokerclub.ui.theme.RoyalMuted
 import com.royal.pokerclub.ui.theme.RoyalText
+import kotlinx.coroutines.launch
 
 @Composable
-fun RatingScreen(modifier: Modifier = Modifier) {
-    val players = listOf("northstar" to (2480 to 12), "RiverKing" to (2210 to 9), "ace.high" to (1985 to 8), "QuietStorm" to (1760 to 7), "MoscowMule" to (1540 to 6), "turnmaster" to (1410 to 5))
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { ScreenHeader("Рейтинг", "Сезон 2026 · декабрь") }
-        item { Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text("ИГРОК", color = RoyalMuted, fontSize = 10.sp, letterSpacing = 1.sp); Text("ОЧКИ     ПОБЕДЫ", color = RoyalMuted, fontSize = 10.sp, letterSpacing = 1.sp) } }
-        itemsIndexed(players) { index, player ->
-            Row(Modifier.fillMaxWidth().background(if (index == 0) Color(0xFF292720) else RoyalCard, RoundedCornerShape(8.dp)).padding(horizontal = 15.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(31.dp).height(27.dp).background(when (index) { 0 -> RoyalGold; 1 -> Color(0xFFB8AA8D); 2 -> Color(0xFFB17C57); else -> Color.Transparent }, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) { Text("%02d".format(index + 1), color = if (index < 3) Color(0xFF30291F) else RoyalMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
-                Spacer(Modifier.width(11.dp)); Text(player.first, color = RoyalText, fontSize = 15.sp, modifier = Modifier.weight(1f)); Text("${player.second.first}", color = if (index == 0) Color(0xFFF0D99D) else RoyalGold, fontSize = 14.sp, modifier = Modifier.width(58.dp)); Text("${player.second.second}", color = RoyalText, fontSize = 14.sp, modifier = Modifier.width(44.dp))
+fun RatingScreen(
+    currentUserId: String?,
+    repository: PlayerStatsRepository,
+    avatarLoader: suspend (String) -> ByteArray?,
+    modifier: Modifier = Modifier,
+    showHeader: Boolean = true
+) {
+    var players by remember { mutableStateOf(emptyList<PlayerPerformance>()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun refresh() {
+        scope.launch {
+            loading = true
+            error = false
+            try {
+                players = repository.getPlayerPerformances()
+            } catch (_: Throwable) {
+                error = true
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    LaunchedEffect(repository) { refresh() }
+
+    LazyColumn(modifier.fillMaxSize().background(RoyalBackdrop), contentPadding = PaddingValues(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (showHeader) item { ScreenHeader("Рейтинг", "По завершённым турнирам") }
+        if (loading) {
+            item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = RoyalGold) } }
+        } else if (error) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Не удалось загрузить рейтинг.", color = RoyalMuted, fontSize = 14.sp)
+                    TextButton(onClick = ::refresh) { Text("Повторить", color = RoyalGold) }
+                }
+            }
+        } else if (players.isEmpty()) {
+            item { Text("Завершённых результатов пока нет.", color = RoyalMuted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 24.dp)) }
+        } else {
+            item {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("ИГРОК", color = RoyalMuted, fontSize = 10.sp, letterSpacing = 1.sp)
+                    Text("ОЧКИ · ПОБЕДЫ · БАУНТИ · ТУРНИРЫ", color = RoyalMuted, fontSize = 11.sp, letterSpacing = 0.2.sp)
+                }
+            }
+            itemsIndexed(players, key = { _, player -> player.userId }) { _, player ->
+                val highlighted = player.userId == currentUserId
+                Row(
+                    Modifier.fillMaxWidth()
+                        .border(1.dp, if (highlighted) RoyalGold else RoyalCardBorder, RoundedCornerShape(10.dp))
+                        .background(RoyalCard, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 13.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("%02d".format(player.ratingPosition), color = RoyalGoldText, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(32.dp))
+                    RoyalAvatar(player.avatarPath, Modifier.size(42.dp), avatarLoader)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(player.nickname, color = RoyalText, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("${player.points} баллов · ${player.wins} побед", color = RoyalMuted, fontSize = 13.sp)
+                        Text("${player.bountyCount?.toString() ?: "—"} баунти · ${player.tournamentsPlayed} турниров", color = RoyalMuted, fontSize = 13.sp)
+                    }
+                }
             }
         }
     }

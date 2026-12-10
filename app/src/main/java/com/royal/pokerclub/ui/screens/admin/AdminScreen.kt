@@ -28,13 +28,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.royal.pokerclub.domain.repository.TournamentRepository
+import com.royal.pokerclub.domain.repository.AnnouncementRepository
+import com.royal.pokerclub.domain.repository.BlindStructureRepository
+import com.royal.pokerclub.domain.repository.TournamentResultsRepository
+import com.royal.pokerclub.domain.repository.PlayerStatsRepository
+import com.royal.pokerclub.ui.screens.rating.RatingScreen
 import com.royal.pokerclub.ui.screens.admin.tournaments.TournamentManagementScreen
+import com.royal.pokerclub.ui.screens.admin.AnnouncementsManagementScreen
+import com.royal.pokerclub.ui.screens.admin.BlindStructuresScreen
+import com.royal.pokerclub.ui.screens.admin.TournamentResultsManagementScreen
+import com.royal.pokerclub.ui.screens.admin.PokerClockScreen
 import com.royal.pokerclub.ui.theme.RoyalBackdrop
 import com.royal.pokerclub.ui.theme.RoyalGold
 import com.royal.pokerclub.ui.theme.RoyalGraphite
@@ -46,11 +56,11 @@ import com.royal.pokerclub.ui.components.RoyalNavigationIconType
 import kotlinx.coroutines.launch
 
 private enum class AdminSection(val title: String) {
-    TOURNAMENTS("Турниры"), RESULTS("Результаты"), RATING("Рейтинг"), CLOCK("Часы")
+    TOURNAMENTS("Турниры"), BLINDS("Структуры блайндов"), RESULTS("Результаты"), RATING("Рейтинг"), CLOCK("Часы"), ANNOUNCEMENTS("Объявления")
 }
 
 @Composable
-fun AdminScreen(tournamentRepository: TournamentRepository, modifier: Modifier = Modifier) {
+fun AdminScreen(tournamentRepository: TournamentRepository, announcementRepository: AnnouncementRepository, blindStructureRepository: BlindStructureRepository, resultsRepository: TournamentResultsRepository, playerStatsRepository: PlayerStatsRepository, currentUserId: String, avatarLoader: suspend (String) -> ByteArray?, modifier: Modifier = Modifier) {
     var selected by rememberSaveable { mutableStateOf(AdminSection.TOURNAMENTS) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -75,8 +85,8 @@ fun AdminScreen(tournamentRepository: TournamentRepository, modifier: Modifier =
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        RoyalNavigationIcon(sectionIcon(section), if (selected == section) RoyalLightGold else RoyalGold, 25.dp, Modifier.size(26.dp))
-                        Text(section.title, color = if (selected == section) RoyalLightGold else RoyalText, fontSize = 15.sp)
+                        RoyalNavigationIcon(sectionIcon(section), if (selected == section) RoyalLightGold else RoyalGold, Modifier.size(26.dp), 25.dp)
+                        Text(section.title, color = if (selected == section) RoyalLightGold else Color(0xFFF3E9D7), fontSize = 15.sp)
                     }
                 }
             }
@@ -93,8 +103,12 @@ fun AdminScreen(tournamentRepository: TournamentRepository, modifier: Modifier =
                 Text(selected.title, color = RoyalText, fontSize = 19.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
             }
             when (selected) {
-                AdminSection.TOURNAMENTS -> TournamentManagementScreen(tournamentRepository, Modifier.weight(1f))
-                AdminSection.RESULTS, AdminSection.RATING, AdminSection.CLOCK -> Box(Modifier.weight(1f).fillMaxWidth())
+                AdminSection.TOURNAMENTS -> TournamentManagementScreen(tournamentRepository, blindStructureRepository, Modifier.weight(1f))
+                AdminSection.BLINDS -> BlindStructuresScreen(blindStructureRepository, Modifier.weight(1f))
+                AdminSection.RESULTS -> TournamentResultsManagementScreen(tournamentRepository, resultsRepository, Modifier.weight(1f))
+                AdminSection.CLOCK -> PokerClockScreen(tournamentRepository, blindStructureRepository, Modifier.weight(1f)) { selected = AdminSection.BLINDS }
+                AdminSection.RATING -> RatingScreen(currentUserId, playerStatsRepository, avatarLoader, Modifier.weight(1f), showHeader = false)
+                AdminSection.ANNOUNCEMENTS -> AnnouncementsManagementScreen(announcementRepository, Modifier.weight(1f))
             }
         }
     }
@@ -113,7 +127,9 @@ private fun HamburgerIcon() {
 
 private fun sectionIcon(section: AdminSection): RoyalNavigationIconType = when (section) {
     AdminSection.TOURNAMENTS -> RoyalNavigationIconType.TOURNAMENTS
+    AdminSection.BLINDS -> RoyalNavigationIconType.CLOCK
     AdminSection.RESULTS -> RoyalNavigationIconType.RESULTS
     AdminSection.RATING -> RoyalNavigationIconType.RATING
     AdminSection.CLOCK -> RoyalNavigationIconType.CLOCK
+    AdminSection.ANNOUNCEMENTS -> RoyalNavigationIconType.NEWS
 }

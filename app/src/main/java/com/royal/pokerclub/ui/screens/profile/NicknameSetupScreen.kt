@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.royal.pokerclub.ui.theme.RoyalBackdrop
 import com.royal.pokerclub.ui.theme.RoyalCard
+import com.royal.pokerclub.ui.theme.RoyalGold
 import com.royal.pokerclub.ui.theme.RoyalLightGold
 import com.royal.pokerclub.ui.theme.RoyalText
 
@@ -38,7 +39,7 @@ fun NicknameSetupScreen(busy: Boolean, message: String?, onSave: (String) -> Uni
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Column(Modifier.fillMaxWidth().background(RoyalCard, RoundedCornerShape(12.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("ROYAL", color = RoyalLightGold, fontSize = 34.sp, fontWeight = FontWeight.Medium)
+            Text("ROYAL", color = RoyalGold, fontSize = 34.sp, fontWeight = FontWeight.SemiBold)
             Text("Введите имя или никнейм", color = RoyalText, fontSize = 24.sp, fontWeight = FontWeight.Medium)
             OutlinedTextField(
                 value = nickname,
@@ -49,9 +50,9 @@ fun NicknameSetupScreen(busy: Boolean, message: String?, onSave: (String) -> Uni
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text("Имя или никнейм") },
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = RoyalLightGold, focusedLabelColor = RoyalLightGold, cursorColor = RoyalLightGold, focusedTextColor = RoyalText, unfocusedTextColor = RoyalText)
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = RoyalGold, focusedLabelColor = RoyalGold, cursorColor = RoyalGold, focusedTextColor = RoyalText, unfocusedTextColor = RoyalText)
             )
-            (validationMessage ?: message)?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 13.sp) }
+            (validationMessage ?: message)?.let { Text(it, color = Color(0xFF8B2E21), fontSize = 13.sp) }
             Button(
                 onClick = {
                     val cleaned = nickname.trim()

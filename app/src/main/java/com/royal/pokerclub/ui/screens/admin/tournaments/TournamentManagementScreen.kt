@@ -17,19 +17,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Switch
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,20 +51,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.royal.pokerclub.domain.model.Tournament
 import com.royal.pokerclub.domain.model.TournamentDraft
+import com.royal.pokerclub.domain.model.TournamentRegistrationWindow
+import com.royal.pokerclub.domain.model.TournamentParticipant
+import com.royal.pokerclub.domain.model.User
+import com.royal.pokerclub.domain.model.BlindStructure
+import com.royal.pokerclub.domain.repository.BlindStructureRepository
 import com.royal.pokerclub.domain.repository.TournamentRepository
-import com.royal.pokerclub.ui.theme.RoyalBlack
 import com.royal.pokerclub.ui.theme.RoyalCard
 import com.royal.pokerclub.ui.theme.RoyalCardSurface
 import com.royal.pokerclub.ui.theme.RoyalBackdrop
 import com.royal.pokerclub.ui.theme.RoyalCardBorder
 import com.royal.pokerclub.ui.theme.RoyalGold
-import com.royal.pokerclub.ui.theme.RoyalLightGold
+import com.royal.pokerclub.ui.theme.RoyalGoldText
 import com.royal.pokerclub.ui.theme.RoyalMuted
 import com.royal.pokerclub.ui.theme.RoyalText
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.time.LocalDateTime
-import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -72,7 +76,7 @@ import java.util.Locale
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-fun TournamentManagementScreen(repository: TournamentRepository, modifier: Modifier = Modifier) {
+fun TournamentManagementScreen(repository: TournamentRepository, blindStructureRepository: BlindStructureRepository, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var tournaments by remember { mutableStateOf(emptyList<Tournament>()) }
     var loading by remember { mutableStateOf(true) }
@@ -83,10 +87,15 @@ fun TournamentManagementScreen(repository: TournamentRepository, modifier: Modif
     var deleting by remember { mutableStateOf<Tournament?>(null) }
     var changingStatus by remember { mutableStateOf<Tournament?>(null) }
     var participantsTournament by remember { mutableStateOf<Tournament?>(null) }
-    var participantNames by remember { mutableStateOf(emptyList<String>()) }
+    var participantRecords by remember { mutableStateOf(emptyList<TournamentParticipant>()) }
+    var availablePlayers by remember { mutableStateOf(emptyList<User>()) }
+    var registeredPlayers by remember { mutableStateOf(emptyList<User>()) }
+    var selectedPlayer by remember { mutableStateOf<User?>(null) }
+    var playerMenu by remember { mutableStateOf(false) }
     var participantsLoading by remember { mutableStateOf(false) }
     var participantsError by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var blindStructures by remember { mutableStateOf(emptyList<BlindStructure>()) }
 
     fun loadTournaments() {
         scope.launch {
@@ -102,26 +111,51 @@ fun TournamentManagementScreen(repository: TournamentRepository, modifier: Modif
         }
     }
 
+    fun performParticipantAction(tournament: Tournament, action: suspend () -> Unit) {
+        scope.launch {
+            participantsLoading = true
+            participantsError = null
+            val result = runCatching {
+                action()
+                val refreshed = repository.getTournamentParticipantRecords(tournament.id)
+                val players = repository.getPlayers().filter { player -> refreshed.none { it.playerId == player.id } }
+                val registered = repository.getRegisteredPlayers(tournament.id).filter { player -> refreshed.none { it.playerId == player.id } }
+                Triple(refreshed, players, registered)
+            }
+            result.onSuccess { (refreshed, players, registered) ->
+                participantRecords = refreshed
+                availablePlayers = players
+                registeredPlayers = registered
+                selectedPlayer = availablePlayers.firstOrNull()
+            }.onFailure { failure ->
+                participantsError = failure.message?.takeIf { it.isNotBlank() } ?: "Не удалось обновить список участников."
+            }
+            participantsLoading = false
+        }
+    }
+
     LaunchedEffect(repository) { loadTournaments() }
+    LaunchedEffect(blindStructureRepository) { blindStructures = runCatching { blindStructureRepository.getStructures() }.getOrDefault(emptyList()) }
 
     Box(modifier.fillMaxSize().background(RoyalBackdrop)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { showTemplates = !showTemplates }) {
-                    Text(if (showTemplates) "К турнирам" else "Шаблоны", color = RoyalLightGold)
+                    Text(if (showTemplates) "К турнирам" else "Шаблоны", color = RoyalGoldText)
                 }
+                if (!showTemplates) IconButton(onClick = { showCreate = true }) { Text("+", color = RoyalGold, fontSize = 28.sp) }
             }
             if (showTemplates) {
                 Box(Modifier.fillMaxSize())
             } else {
-                error?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)) }
+                error?.let { Text(it, color = Color(0xFF8B2E21), fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)) }
                 PullToRefreshBox(
                     isRefreshing = loading,
                     onRefresh = { loadTournaments() },
                     modifier = Modifier.fillMaxSize()
                 ) {
                     when {
-                        loading && tournaments.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = RoyalLightGold) }
+                        loading && tournaments.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = RoyalGold) }
                         tournaments.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text("Турниров пока нет", color = RoyalMuted, fontSize = 14.sp)
                         }
@@ -138,12 +172,18 @@ fun TournamentManagementScreen(repository: TournamentRepository, modifier: Modif
                                     onDelete = { deleting = tournament },
                                     onParticipants = {
                                         participantsTournament = tournament
-                                        participantNames = emptyList()
+                                        participantRecords = emptyList()
+                                        availablePlayers = emptyList()
+                                        registeredPlayers = emptyList()
+                                        selectedPlayer = null
                                         participantsError = null
                                         scope.launch {
                                             participantsLoading = true
                                             try {
-                                                participantNames = repository.getTournamentParticipants(tournament.id)
+                                                participantRecords = repository.getTournamentParticipantRecords(tournament.id)
+                                                availablePlayers = repository.getPlayers().filter { player -> participantRecords.none { it.playerId == player.id } }
+                                                registeredPlayers = repository.getRegisteredPlayers(tournament.id).filter { player -> participantRecords.none { it.playerId == player.id } }
+                                                selectedPlayer = availablePlayers.firstOrNull()
                                             } catch (failure: Throwable) {
                                                 participantsError = "Не удалось загрузить список участников. Проверьте подключение и права администратора."
                                             } finally {
@@ -158,22 +198,12 @@ fun TournamentManagementScreen(repository: TournamentRepository, modifier: Modif
                 }
             }
         }
-        if (!showTemplates) {
-            FloatingActionButton(
-                onClick = { showCreate = true },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(22.dp),
-                shape = CircleShape,
-                containerColor = RoyalGold,
-                contentColor = RoyalBlack
-            ) {
-                Text("+", fontSize = 30.sp, lineHeight = 30.sp, fontWeight = FontWeight.Light)
-            }
-        }
     }
 
     if (showCreate) {
         TournamentEditorDialog(
             tournament = null,
+            blindStructures = blindStructures,
             busy = busy,
             onDismiss = { if (!busy) showCreate = false },
             onSave = { draft ->
@@ -204,23 +234,56 @@ fun TournamentManagementScreen(repository: TournamentRepository, modifier: Modif
                     Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    when {
-                        participantsLoading -> CircularProgressIndicator(color = RoyalLightGold)
-                        participantsError != null -> Text(participantsError.orEmpty(), color = Color(0xFFFFB4AB), fontSize = 13.sp)
-                        participantNames.isEmpty() -> Text("Записанных участников пока нет", color = RoyalMuted, fontSize = 13.sp)
-                        else -> participantNames.forEachIndexed { index, nickname ->
-                            Text("${index + 1}. $nickname", color = RoyalText, fontSize = 14.sp)
+                    if (participantsLoading) CircularProgressIndicator(color = RoyalGold)
+                    participantsError?.let { Text(it, color = Color(0xFF8B2E21), fontSize = 13.sp) }
+                    if (registeredPlayers.isNotEmpty()) {
+                        Text("Записаны на турнир", color = RoyalGoldText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        registeredPlayers.forEach { player ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(player.nickname, color = RoyalText, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                TextButton(enabled = !participantsLoading, onClick = {
+                                    performParticipantAction(tournament) { repository.confirmTournamentParticipant(tournament.id, player.id) }
+                                }) { Text("Подтвердить", color = RoyalGoldText) }
+                            }
+                        }
+                    }
+                    if (availablePlayers.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Box(Modifier.weight(1f)) {
+                                TextButton(onClick = { playerMenu = true }) { Text(selectedPlayer?.nickname ?: "Выбрать игрока", color = RoyalGoldText, maxLines = 1) }
+                                DropdownMenu(expanded = playerMenu, onDismissRequest = { playerMenu = false }) {
+                                    availablePlayers.forEach { player -> DropdownMenuItem(text = { Text(player.nickname) }, onClick = { selectedPlayer = player; playerMenu = false }) }
+                                }
+                            }
+                            TextButton(enabled = !participantsLoading && selectedPlayer != null, onClick = {
+                                val player = selectedPlayer ?: return@TextButton
+                                performParticipantAction(tournament) { repository.confirmTournamentParticipant(tournament.id, player.id) }
+                            }) { Text("Добавить", color = RoyalGoldText) }
+                        }
+                    }
+                    if (participantRecords.isEmpty() && !participantsLoading) Text("Фактические участники ещё не отмечены", color = RoyalMuted, fontSize = 13.sp)
+                    participantRecords.forEachIndexed { index, participant ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("${index + 1}. ${participant.nickname} · ${if (participant.status == "active") "в игре" else "выбыл"}", color = RoyalText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Re-entry ${participant.reentryCount} · Add-on ${participant.addonCount} · Баунти ${participant.bountyCount}", color = RoyalMuted, fontSize = 12.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                if (participant.status == "eliminated") TextButton(onClick = { performParticipantAction(tournament) { repository.recordTournamentReentry(tournament.id, participant.playerId) } }) { Text("Re-entry", color = RoyalGoldText) }
+                                if (participant.status == "active" && participant.addonCount == 0) TextButton(onClick = { performParticipantAction(tournament) { repository.recordTournamentAddon(tournament.id, participant.playerId) } }) { Text("Add-on", color = RoyalGoldText) }
+                                if (participant.status == "active") TextButton(onClick = { performParticipantAction(tournament) { repository.recordTournamentBounty(tournament.id, participant.playerId) } }) { Text("+ Баунти", color = RoyalGoldText) }
+                                TextButton(onClick = { performParticipantAction(tournament) { repository.setTournamentParticipantEliminated(tournament.id, participant.playerId, participant.status == "active") } }) { Text(if (participant.status == "active") "Выбыл" else "Вернуть в игру", color = RoyalGoldText) }
+                            }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { participantsTournament = null }, enabled = !participantsLoading) { Text("Закрыть", color = RoyalLightGold) } }
+            confirmButton = { TextButton(onClick = { participantsTournament = null }, enabled = !participantsLoading) { Text("Закрыть", color = RoyalGoldText) } }
         )
     }
 
     editing?.let { tournament ->
         TournamentEditorDialog(
             tournament = tournament,
+            blindStructures = blindStructures,
             busy = busy,
             onDismiss = { if (!busy) editing = null },
             onSave = { draft ->
@@ -262,9 +325,9 @@ fun TournamentManagementScreen(repository: TournamentRepository, modifier: Modif
                             busy = false
                         }
                     }
-                }, enabled = !busy) { Text("Удалить", color = Color(0xFFFFB4AB)) }
+                }, enabled = !busy) { Text("Удалить", color = Color(0xFF8B2E21)) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }, enabled = !busy) { Text("Отмена", color = RoyalLightGold) } }
+            dismissButton = { TextButton(onClick = { deleting = null }, enabled = !busy) { Text("Отмена", color = RoyalGoldText) } }
         )
     }
 
@@ -311,7 +374,7 @@ private fun TournamentCard(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(tournament.title, color = RoyalText, fontSize = 19.sp, fontWeight = FontWeight.Medium)
-                Text(tournament.tournamentType.orEmpty(), color = RoyalLightGold, fontSize = 13.sp)
+                Text(tournament.tournamentType.orEmpty(), color = RoyalGoldText, fontSize = 13.sp)
             }
             Text(tournament.status, color = RoyalGold, fontSize = 12.sp)
         }
@@ -320,9 +383,9 @@ private fun TournamentCard(
         tournament.description?.takeIf { it.isNotBlank() }?.let { Text(it, color = RoyalMuted, fontSize = 12.sp, maxLines = 3) }
         HorizontalDivider(color = RoyalCardBorder)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onParticipants) { Text("Участники", color = RoyalLightGold) }
-            TextButton(onClick = onStatus) { Text("Статус", color = RoyalLightGold) }
-            TextButton(onClick = onEdit) { Text("Изменить", color = RoyalLightGold) }
+            TextButton(onClick = onParticipants) { Text("Участники", color = RoyalGoldText) }
+            TextButton(onClick = onStatus) { Text("Статус", color = RoyalGoldText) }
+            TextButton(onClick = onEdit) { Text("Изменить", color = RoyalGoldText) }
             TextButton(onClick = onDelete) { Text("Удалить", color = Color(0xFFFFB4AB)) }
         }
     }
@@ -331,6 +394,7 @@ private fun TournamentCard(
 @Composable
 private fun TournamentEditorDialog(
     tournament: Tournament?,
+    blindStructures: List<BlindStructure>,
     busy: Boolean,
     onDismiss: () -> Unit,
     onSave: (TournamentDraft) -> Unit
@@ -343,7 +407,7 @@ private fun TournamentEditorDialog(
     var maxPlayers by remember(tournament?.id) { mutableStateOf(tournament?.maxPlayers?.toString().orEmpty()) }
     var entryFee by remember(tournament?.id) { mutableStateOf(tournament?.entryFee?.toString().orEmpty()) }
     var startingStack by remember(tournament?.id) { mutableStateOf(tournament?.startingStack?.toString().orEmpty()) }
-    var lateRegistrationMinutes by remember(tournament?.id) { mutableStateOf(tournament?.toLateRegistrationMinutes().orEmpty()) }
+    var lateRegistrationEnd by remember(tournament?.id) { mutableStateOf(tournament?.lateRegistrationEnd.orEmpty()) }
     var reentryAllowed by remember(tournament?.id) { mutableStateOf(tournament?.reentryAllowed ?: false) }
     var reentryFee by remember(tournament?.id) { mutableStateOf(tournament?.reentryFee?.toString().orEmpty()) }
     var reentryStack by remember(tournament?.id) { mutableStateOf(tournament?.reentryStack?.toString().orEmpty()) }
@@ -351,7 +415,9 @@ private fun TournamentEditorDialog(
     var addonAllowed by remember(tournament?.id) { mutableStateOf(tournament?.addonAllowed ?: false) }
     var addonFee by remember(tournament?.id) { mutableStateOf(tournament?.addonFee?.toString().orEmpty()) }
     var addonStack by remember(tournament?.id) { mutableStateOf(tournament?.addonStack?.toString().orEmpty()) }
-    var status by remember(tournament?.id) { mutableStateOf(tournament?.status.orEmpty()) }
+    var blindStructureId by remember(tournament?.id) { mutableStateOf(tournament?.blindStructureId) }
+    var blindStructureMenu by remember { mutableStateOf(false) }
+
     var validationError by remember(tournament?.id) { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -371,10 +437,29 @@ private fun TournamentEditorDialog(
                 FormTextField(type, { type = it }, "Тип турнира", required = true)
                 FormTextField(description, { description = it }, "Описание", singleLine = false)
                 DateTimePickerField("Начало турнира", startTime, { pickDateTime(context, startTime, { startTime = it }) }, required = true)
+                if (blindStructures.isNotEmpty()) {
+                    Box {
+                        TextButton(onClick = { blindStructureMenu = true }) {
+                            Text(blindStructures.firstOrNull { it.id == blindStructureId }?.name ?: "Структура блайндов не выбрана", color = RoyalGoldText)
+                        }
+                        androidx.compose.material3.DropdownMenu(expanded = blindStructureMenu, onDismissRequest = { blindStructureMenu = false }) {
+                            DropdownMenuItem(text = { Text("Без структуры") }, onClick = { blindStructureId = null; blindStructureMenu = false })
+                            blindStructures.forEach { structure ->
+                                DropdownMenuItem(text = { Text(structure.name) }, onClick = { blindStructureId = structure.id; blindStructureMenu = false })
+                            }
+                        }
+                    }
+                }
                 FormTextField(maxPlayers, { maxPlayers = it }, "Максимум участников", numeric = true, required = true)
                 FormTextField(entryFee, { entryFee = it }, "Вход, ₽", numeric = true, required = true)
                 FormTextField(startingStack, { startingStack = it }, "Стартовый стек", numeric = true, required = true)
-                FormTextField(lateRegistrationMinutes, { lateRegistrationMinutes = it }, "Поздняя регистрация, минут", numeric = true)
+                DateTimePickerField(
+                    "Поздняя регистрация до",
+                    lateRegistrationEnd,
+                    { pickDateTime(context, lateRegistrationEnd.ifBlank { startTime }, { lateRegistrationEnd = it }) },
+                    onClear = { lateRegistrationEnd = "" },
+                    displayValue = lateRegistrationEnd.toLateRegistrationDisplay(startTime)
+                )
                 SwitchRow("Разрешить Re-entry", reentryAllowed) { reentryAllowed = it }
                 if (reentryAllowed) {
                     FormTextField(reentryFee, { reentryFee = it }, "Стоимость Re-entry, ₽", numeric = true, required = true)
@@ -386,8 +471,8 @@ private fun TournamentEditorDialog(
                     FormTextField(addonFee, { addonFee = it }, "Стоимость Add-on, ₽", numeric = true, required = true)
                     FormTextField(addonStack, { addonStack = it }, "Стек Add-on", numeric = true, required = true)
                 }
-                FormTextField(status, { status = it }, "Статус", required = true)
-                validationError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
+
+        validationError?.let { Text(it, color = Color(0xFF8B2E21), fontSize = 12.sp) }
             }
         },
         confirmButton = {
@@ -395,21 +480,22 @@ private fun TournamentEditorDialog(
                 val parsedMaxPlayers = maxPlayers.toIntOrNull()
                 val parsedEntryFee = entryFee.toLongOrNull()
                 val parsedStartingStack = startingStack.toLongOrNull()
-                val parsedLateRegistrationMinutes = lateRegistrationMinutes.toLongOrNull()
-                val lateRegistrationEnd = parsedLateRegistrationMinutes?.let { minutes ->
-                    startTime.toInstantOrNull()?.plus(Duration.ofMinutes(minutes))?.atZone(ZoneId.systemDefault())?.toOffsetDateTime()?.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-                }
+                val parsedStart = startTime.toInstantOrNull()
+                val parsedLateEnd = lateRegistrationEnd.toInstantOrNull()
+                val savedLateEnd = if (parsedLateEnd != null && parsedStart != null && !parsedLateEnd.isBefore(parsedStart)) {
+                    TournamentRegistrationWindow.normalizedDeadline(parsedStart, parsedLateEnd)
+                } else null
                 val parsedReentryFee = if (reentryAllowed) reentryFee.toLongOrNull() else null
                 val parsedReentryStack = if (reentryAllowed) reentryStack.toLongOrNull() else null
                 val parsedMaxReentries = if (reentryAllowed) maxReentries.toIntOrNull() else null
                 val parsedAddonFee = if (addonAllowed) addonFee.toLongOrNull() else null
                 val parsedAddonStack = if (addonAllowed) addonStack.toLongOrNull() else null
                 validationError = when {
-                    title.isBlank() || type.isBlank() || status.isBlank() || startTime.isBlank() -> "Заполните название, тип, дату начала и статус."
+                    title.isBlank() || type.isBlank() || startTime.isBlank() -> "Заполните название, тип и дату начала."
                     parsedMaxPlayers == null || parsedMaxPlayers <= 0 -> "Укажите положительное число участников."
                     parsedEntryFee == null || parsedEntryFee < 0 -> "Вход должен быть целым числом не меньше нуля."
                     parsedStartingStack == null || parsedStartingStack <= 0 -> "Стартовый стек должен быть больше нуля."
-                    lateRegistrationMinutes.isNotBlank() && (parsedLateRegistrationMinutes == null || parsedLateRegistrationMinutes < 0 || lateRegistrationEnd == null) -> "Укажите корректную продолжительность поздней регистрации в минутах."
+                    lateRegistrationEnd.isNotBlank() && (parsedLateEnd == null || parsedStart == null || parsedLateEnd.isBefore(parsedStart)) -> "Время окончания поздней регистрации должно быть не раньше начала турнира."
                     reentryAllowed && (parsedReentryFee == null || parsedReentryFee < 0 || parsedReentryStack == null || parsedReentryStack <= 0 || parsedMaxReentries == null || parsedMaxReentries <= 0) -> "Проверьте стоимость, стек и максимум Re-entry."
                     addonAllowed && (parsedAddonFee == null || parsedAddonFee < 0 || parsedAddonStack == null || parsedAddonStack <= 0) -> "Проверьте стоимость и стек Add-on."
                     else -> null
@@ -424,7 +510,7 @@ private fun TournamentEditorDialog(
                             maxPlayers = parsedMaxPlayers!!,
                             entryFee = parsedEntryFee!!,
                             startingStack = parsedStartingStack!!,
-                            lateRegistrationEnd = lateRegistrationEnd,
+                            lateRegistrationEnd = savedLateEnd?.atZone(ZoneId.systemDefault())?.toOffsetDateTime()?.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
                             reentryAllowed = reentryAllowed,
                             reentryFee = parsedReentryFee,
                             reentryStack = parsedReentryStack,
@@ -432,11 +518,12 @@ private fun TournamentEditorDialog(
                             addonAllowed = addonAllowed,
                             addonFee = parsedAddonFee,
                             addonStack = parsedAddonStack,
-                            status = status.trim()
+                            status = tournament?.status ?: "upcoming",
+                            blindStructureId = blindStructureId
                         )
                     )
                 }
-            }) { Text(if (busy) "Сохранение…" else "Сохранить", color = RoyalLightGold) }
+            }) { Text(if (busy) "Сохранение…" else "Сохранить", color = RoyalGoldText) }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Отмена", color = RoyalMuted) } }
     )
@@ -457,7 +544,7 @@ private fun StatusEditorDialog(
         text = { FormTextField(status, { status = it }, "Статус", required = true) },
         confirmButton = {
             TextButton(onClick = { if (status.isNotBlank()) onSave(status.trim()) }, enabled = !busy && status.isNotBlank()) {
-                Text(if (busy) "Сохранение…" else "Сохранить", color = RoyalLightGold)
+                Text(if (busy) "Сохранение…" else "Сохранить", color = RoyalGoldText)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Отмена", color = RoyalMuted) } }
@@ -484,8 +571,8 @@ private fun FormTextField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = RoyalGold,
             unfocusedBorderColor = RoyalCardBorder,
-            focusedLabelColor = RoyalLightGold,
-            cursorColor = RoyalLightGold,
+            focusedLabelColor = RoyalGold,
+            cursorColor = RoyalGold,
             focusedTextColor = RoyalText,
             unfocusedTextColor = RoyalText
         )
@@ -506,13 +593,14 @@ private fun DateTimePickerField(
     value: String,
     onPick: () -> Unit,
     required: Boolean = false,
-    onClear: (() -> Unit)? = null
+    onClear: (() -> Unit)? = null,
+    displayValue: String? = null
 ) {
     Column(Modifier.fillMaxWidth()) {
         Text(if (required) "$label *" else label, color = RoyalMuted, fontSize = 12.sp)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = onPick) {
-                Text(if (value.isBlank()) "Выбрать дату и время" else formatDateTime(value), color = RoyalLightGold)
+                Text(if (value.isBlank()) "Выбрать дату и время" else displayValue ?: formatDateTime(value), color = RoyalGoldText)
             }
             if (value.isNotBlank() && onClear != null) TextButton(onClick = onClear) { Text("Очистить", color = RoyalMuted) }
         }
@@ -553,10 +641,11 @@ private fun formatDateTime(value: String): String {
     return dateTime.format(DateTimeFormatter.ofPattern("dd.MM.yyyy · HH:mm", Locale.forLanguageTag("ru")))
 }
 
-private fun Tournament.toLateRegistrationMinutes(): String {
-    val start = startTime.toInstantOrNull() ?: return ""
-    val end = lateRegistrationEnd?.toInstantOrNull() ?: return ""
-    return Duration.between(start, end).toMinutes().takeIf { it >= 0 }?.toString().orEmpty()
+private fun String.toLateRegistrationDisplay(startValue: String): String? {
+    val end = parseLocalDateTime(this) ?: return null
+    val start = parseLocalDateTime(startValue) ?: return end.format(DateTimeFormatter.ofPattern("dd.MM.yyyy · HH:mm", Locale.forLanguageTag("ru")))
+    return if (end.toLocalDate() == start.toLocalDate()) end.format(DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("ru")))
+    else end.format(DateTimeFormatter.ofPattern("dd.MM.yyyy · HH:mm", Locale.forLanguageTag("ru")))
 }
 
 private fun String.toInstantOrNull(): Instant? =

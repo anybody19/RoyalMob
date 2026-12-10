@@ -2,6 +2,7 @@ package com.royal.pokerclub.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,16 +35,17 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-fun TournamentEventCard(tournament: Tournament, featured: Boolean) {
+fun TournamentEventCard(tournament: Tournament, featured: Boolean, onClick: (() -> Unit)? = null) {
     val shape = RoundedCornerShape(10.dp)
     val surface = if (featured) {
-        Brush.verticalGradient(listOf(Color(0xFF443721), RoyalFeaturedCard))
+        Brush.verticalGradient(listOf(Color(0xFF2D2419), RoyalFeaturedCard))
     } else {
-        Brush.verticalGradient(listOf(Color(0xFF342D23), RoyalCard))
+        Brush.verticalGradient(listOf(Color(0xFF30271D), Color(0xFF201A14)))
     }
     Column(
         Modifier
             .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .border(1.dp, RoyalCardBorder, shape)
             .background(surface, shape)
             .padding(18.dp),
@@ -52,22 +54,22 @@ fun TournamentEventCard(tournament: Tournament, featured: Boolean) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(
                 tournament.startTime.toDisplayDate(),
-                color = if (featured) RoyalLightGold else RoyalGold,
+                color = RoyalLightGold,
                 fontSize = 10.sp,
                 letterSpacing = 1.sp
             )
-            Text(tournament.status.toRussianStatus(), color = RoyalMuted, fontSize = 9.sp)
+            Text(tournament.status.toRussianStatus(), color = Color(0xFFC5B49C), fontSize = 9.sp)
         }
         Text(
             tournament.title,
-            color = RoyalText,
+            color = Color(0xFFF3E9D7),
             fontFamily = RoyalDisplayFont,
             fontSize = if (featured) 28.sp else 21.sp,
             fontWeight = FontWeight.Medium
         )
         Text(
             "${tournament.tournamentType?.takeIf { it.isNotBlank() } ?: "Тип не указан"} · Вход ${tournament.entryFee.toRubles()}",
-            color = RoyalMuted,
+            color = Color(0xFFC5B49C),
             fontSize = 13.sp
         )
         HorizontalDivider(color = RoyalGold.copy(alpha = 0.7f))
@@ -78,7 +80,7 @@ fun TournamentEventCard(tournament: Tournament, featured: Boolean) {
         }
         Text(
             "${tournament.startTime.toDisplayTime()}  ·  До ${tournament.maxPlayers} участников",
-            color = RoyalText,
+            color = Color(0xFFF3E9D7),
             fontSize = 12.sp
         )
     }

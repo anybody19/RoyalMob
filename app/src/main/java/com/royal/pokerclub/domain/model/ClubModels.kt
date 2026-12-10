@@ -24,7 +24,8 @@ data class Tournament(
     val addonAllowed: Boolean,
     val addonFee: Long?,
     val addonStack: Long?,
-    val status: String
+    val status: String,
+    val blindStructureId: String? = null
 )
 
 data class TournamentDraft(
@@ -43,7 +44,8 @@ data class TournamentDraft(
     val addonAllowed: Boolean,
     val addonFee: Long?,
     val addonStack: Long?,
-    val status: String
+    val status: String,
+    val blindStructureId: String? = null
 )
 
 data class TournamentRegistration(
@@ -74,5 +76,6 @@ data class Announcement(
     val title: String,
     val message: String,
     val publishedAt: String,
-    val isPinned: Boolean = false
+    val isPinned: Boolean = false,
+    val isPublished: Boolean = true
 )

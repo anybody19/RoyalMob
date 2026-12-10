@@ -18,5 +18,6 @@ data class TournamentRegistration(
 @Serializable
 data class TournamentParticipantProfileDto(
     val id: String,
-    val nickname: String? = null
+    val nickname: String? = null,
+    val role: String? = null
 )

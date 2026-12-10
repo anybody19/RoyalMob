@@ -21,6 +21,7 @@ data class TournamentDto(
     @SerialName("addon_allowed") val addonAllowed: Boolean,
     @SerialName("addon_fee") val addonFee: Long? = null,
     @SerialName("addon_stack") val addonStack: Long? = null,
+    @SerialName("blind_structure_id") val blindStructureId: String? = null,
     val status: String
 )
 
@@ -41,5 +42,6 @@ data class TournamentWriteDto(
     @SerialName("addon_allowed") val addonAllowed: Boolean,
     @SerialName("addon_fee") val addonFee: Long? = null,
     @SerialName("addon_stack") val addonStack: Long? = null,
+    @SerialName("blind_structure_id") val blindStructureId: String? = null,
     val status: String
 )

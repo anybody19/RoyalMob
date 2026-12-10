@@ -46,6 +46,8 @@ import com.royal.pokerclub.ui.components.ScreenHeader
 import com.royal.pokerclub.ui.theme.RoyalBackdrop
 import com.royal.pokerclub.ui.theme.RoyalCard
 import com.royal.pokerclub.ui.theme.RoyalCardBorder
+import com.royal.pokerclub.ui.theme.RoyalGold
+import com.royal.pokerclub.ui.theme.RoyalGoldText
 import com.royal.pokerclub.ui.theme.RoyalLightGold
 import com.royal.pokerclub.ui.theme.RoyalMuted
 import com.royal.pokerclub.ui.theme.RoyalText
@@ -101,7 +103,7 @@ fun ProfileEditScreen(
     }
 
     Column(modifier.fillMaxSize().background(RoyalBackdrop).verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        TextButton(onClick = onBack, enabled = !busy) { Text("Назад", color = RoyalLightGold) }
+        TextButton(onClick = onBack, enabled = !busy) { Text("Назад", color = RoyalGoldText) }
         ScreenHeader("Редактирование профиля", "Данные участника ROYAL")
         Row(
             Modifier.fillMaxWidth().border(1.dp, RoyalCardBorder, RoundedCornerShape(10.dp)).background(RoyalCard, RoundedCornerShape(10.dp)).padding(18.dp),
@@ -120,7 +122,7 @@ fun ProfileEditScreen(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text("Никнейм") },
-            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = RoyalLightGold, focusedLabelColor = RoyalLightGold, cursorColor = RoyalLightGold, focusedTextColor = RoyalText, unfocusedTextColor = RoyalText)
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = RoyalGold, focusedLabelColor = RoyalGold, cursorColor = RoyalGold, focusedTextColor = RoyalText, unfocusedTextColor = RoyalText)
         )
         Text("От 3 до 20 символов. Префикс player_ зарезервирован.", color = RoyalMuted, fontSize = 12.sp)
         Button(
@@ -143,7 +145,7 @@ fun ProfileEditScreen(
             colors = ButtonDefaults.buttonColors(containerColor = RoyalLightGold, contentColor = Color(0xFF17130D))
         ) { Text("Сохранить никнейм") }
         OutlinedButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text(if (user.avatarPath == null) "Загрузить аватар" else "Заменить аватар", color = RoyalLightGold)
+            Text(if (user.avatarPath == null) "Загрузить аватар" else "Заменить аватар", color = RoyalGoldText)
         }
         if (user.avatarPath != null) {
             TextButton(
@@ -164,8 +166,8 @@ fun ProfileEditScreen(
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Удалить аватар", color = RoyalMuted) }
         }
-        if (busy) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator(color = RoyalLightGold, modifier = Modifier.size(24.dp), strokeWidth = 2.dp) }
-        error?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 13.sp) }
+        if (busy) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator(color = RoyalGold, modifier = Modifier.size(24.dp), strokeWidth = 2.dp) }
+        error?.let { Text(it, color = Color(0xFF8B2E21), fontSize = 13.sp) }
         Spacer(Modifier.height(8.dp))
     }
 }
