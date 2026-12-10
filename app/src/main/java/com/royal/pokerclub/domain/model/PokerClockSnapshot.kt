@@ -11,7 +11,8 @@ data class PokerClockSnapshot(
     val currentIndex: Int = 0,
     val running: Boolean = false,
     val deadlineEpochMillis: Long? = null,
-    val pausedRemainingMillis: Long = 0
+    val pausedRemainingMillis: Long = 0,
+    val version: Long = 0
 )
 
 @Serializable

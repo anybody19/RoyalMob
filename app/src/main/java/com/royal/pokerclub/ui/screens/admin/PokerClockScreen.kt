@@ -47,6 +47,11 @@ import com.royal.pokerclub.domain.model.Tournament
 import com.royal.pokerclub.domain.model.BlindStructure
 import com.royal.pokerclub.domain.repository.BlindStructureRepository
 import com.royal.pokerclub.domain.repository.TournamentRepository
+import com.royal.pokerclub.data.backend.BackendClockClient
+import com.royal.pokerclub.data.backend.BackendConfig
+import com.royal.pokerclub.data.backend.ClockSessionStore
+import com.royal.pokerclub.data.backend.PendingClockCommand
+import com.royal.pokerclub.data.backend.RemoteClockSnapshot
 import com.royal.pokerclub.ui.theme.RoyalBackdrop
 import com.royal.pokerclub.ui.theme.RoyalCard
 import com.royal.pokerclub.ui.theme.RoyalCardBorder
@@ -62,6 +67,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.UUID
 
 private const val CLOCK_PREFS = "royal_poker_clock"
 private const val CLOCK_STATE = "state"
@@ -76,7 +82,11 @@ fun PokerClockScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val sessionStore = remember(context) { ClockSessionStore(context) }
     var snapshot by remember { mutableStateOf(readClockState(context)) }
+    var remoteSession by remember { mutableStateOf(sessionStore.read()) }
+    var backendConnected by remember { mutableStateOf(false) }
+    var viewerToken by remember { mutableStateOf<String?>(null) }
     var tournaments by remember { mutableStateOf(emptyList<Tournament>()) }
     var structures by remember { mutableStateOf(emptyList<BlindStructure>()) }
     var selectedTournament by remember { mutableStateOf<Tournament?>(null) }
@@ -92,6 +102,55 @@ fun PokerClockScreen(
     var resetDialog by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var editingConfiguration by remember { mutableStateOf(false) }
+
+    fun applyRemoteSnapshot(remote: RemoteClockSnapshot) {
+        snapshot = remote.toLocal()
+        backendConnected = true
+        statusMessage = "Часы синхронизированы с backend. Версия ${remote.version}."
+    }
+
+    fun runClockCommand(command: String, localChange: () -> PokerClockSnapshot, amountSeconds: Long = 60) {
+        val session = remoteSession
+        if (session == null) {
+            snapshot = localChange()
+        } else {
+            val id = UUID.randomUUID().toString()
+            sessionStore.enqueue(PendingClockCommand(id, command, amountSeconds))
+            snapshot = localChange()
+            statusMessage = if (backendConnected) "Команда ожидает подтверждения сервером." else "Нет связи: команда сохранена и отправится после восстановления соединения."
+        }
+    }
+
+    LaunchedEffect(remoteSession) {
+        val session = remoteSession ?: return@LaunchedEffect
+        while (true) {
+            runCatching {
+                var remote = BackendClockClient.loadState(session)
+                while (true) {
+                    val pending = sessionStore.pendingCommands().firstOrNull() ?: break
+                    remote = BackendClockClient.command(
+                        session,
+                        remote.toLocal(),
+                        pending.command,
+                        pending.amountSeconds,
+                        pending.commandId
+                    )
+                    sessionStore.complete(pending.commandId)
+                }
+                remote
+            }
+                .onSuccess { remote ->
+                    backendConnected = true
+                    if (remote.version >= snapshot.version) snapshot = remote.toLocal()
+                    statusMessage = "Часы синхронизированы с backend. Версия ${remote.version}."
+                }
+                .onFailure {
+                    backendConnected = false
+                    statusMessage = "Нет связи: локальный отсчёт продолжен, команды сохранены для повторной отправки."
+                }
+            delay(2_000)
+        }
+    }
 
     LaunchedEffect(tournamentRepository, blindRepository) {
         try {
@@ -126,11 +185,11 @@ fun PokerClockScreen(
         }
     }
 
-    LaunchedEffect(snapshot.running, snapshot.deadlineEpochMillis, snapshot.currentIndex) {
+    LaunchedEffect(snapshot.running, snapshot.deadlineEpochMillis, snapshot.currentIndex, remoteSession) {
         while (snapshot.running) {
             clockNow = System.currentTimeMillis()
             val deadline = snapshot.deadlineEpochMillis ?: break
-            if (clockNow >= deadline) {
+            if ((remoteSession == null || !backendConnected) && clockNow >= deadline) {
                 snapshot = PokerClockStateMachine.advanceAt(snapshot, clockNow)
             }
             delay(1_000)
@@ -165,6 +224,42 @@ fun PokerClockScreen(
                         Text("+", color = RoyalGold, fontSize = 28.sp, fontWeight = FontWeight.Medium)
                     }
                 }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = {
+                        if (remoteSession != null) {
+                            sessionStore.clear()
+                            remoteSession = null
+                            backendConnected = false
+                            statusMessage = "Управление переключено на локальные часы."
+                        } else {
+                            scope.launch {
+                                statusMessage = "Проверяем права администратора и подключаем часы…"
+                                runCatching {
+                                    val session = BackendClockClient.openAdminSession()
+                                    val remote = BackendClockClient.loadState(session.sessionToken)
+                                    val ready = if (remote.configuration == null && isConfigured) {
+                                        BackendClockClient.saveConfiguration(session.sessionToken, snapshot.copy(version = remote.version))
+                                    } else remote
+                                    sessionStore.save(session.sessionToken, session.expiresAtEpochMillis)
+                                    session.sessionToken to ready
+                                }.onSuccess { (session, ready) ->
+                                    applyRemoteSnapshot(ready)
+                                    remoteSession = session
+                                }.onFailure { statusMessage = it.message ?: "Не удалось подключиться к backend." }
+                            }
+                        }
+                    }, enabled = remoteSession == null || backendConnected) {
+                        Text(if (remoteSession == null) "Подключить часы" else "Отключить")
+                    }
+                    if (remoteSession != null) OutlinedButton(onClick = {
+                        scope.launch {
+                            runCatching { BackendClockClient.createViewerToken(remoteSession!!) }
+                                .onSuccess { viewerToken = it.viewerToken }
+                                .onFailure { statusMessage = it.message ?: "Не удалось создать токен экрана." }
+                        }
+                    }) { Text("Экран ноутбука") }
+                }
+                statusMessage?.let { Text(it, color = if (backendConnected) RoyalGold else RoyalMuted, fontSize = 12.sp) }
                 if (!isConfigured || editingConfiguration) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("ТУРНИР", color = RoyalMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
@@ -199,7 +294,7 @@ fun PokerClockScreen(
                             val tournament = selectedTournament
                             val structure = selectedStructure
                             if (tournament != null && structure != null && structure.levels.isNotEmpty()) {
-                                snapshot = PokerClockSnapshot(
+                                val configured = PokerClockSnapshot(
                                     tournamentId = tournament.id,
                                     tournamentTitle = tournament.title,
                                     structureId = structure.id,
@@ -208,7 +303,15 @@ fun PokerClockScreen(
                                     running = false,
                                     pausedRemainingMillis = structure.levels.first().durationMinutes * 60_000L
                                 )
-                                editingConfiguration = false
+                                val session = remoteSession
+                                if (session == null) {
+                                    snapshot = configured
+                                    editingConfiguration = false
+                                } else scope.launch {
+                                    runCatching { BackendClockClient.saveConfiguration(session, configured.copy(version = snapshot.version)) }
+                                        .onSuccess { applyRemoteSnapshot(it); editingConfiguration = false }
+                                        .onFailure { statusMessage = "Не удалось сохранить структуру на backend: ${it.message ?: "ошибка запроса"}" }
+                                }
                             }
                         },
                         enabled = selectedTournament != null && selectedStructure?.levels?.isNotEmpty() == true,
@@ -217,7 +320,7 @@ fun PokerClockScreen(
                 }
 
                 if (isConfigured && !editingConfiguration) {
-                    if (loadError) Text("Нет связи с сервером. Таймер продолжает работать локально.", color = RoyalMuted, fontSize = 12.sp)
+                    if (loadError) Text("Нет связи с Supabase. Локальные часы продолжают работать.", color = RoyalMuted, fontSize = 12.sp)
                     Column(Modifier.fillMaxWidth().border(1.dp, RoyalCardBorder, RoundedCornerShape(12.dp)).background(RoyalGraphite, RoundedCornerShape(12.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(if (current?.isBreak == true) "ПЕРЕРЫВ" else "УРОВЕНЬ ${snapshot.currentIndex + 1}", color = RoyalLightGold, fontSize = 13.sp, letterSpacing = 1.4.sp)
                         Text(formatClock(remainingSeconds), color = RoyalLightGold, fontSize = 50.sp, fontWeight = FontWeight.Bold)
@@ -229,7 +332,9 @@ fun PokerClockScreen(
                         Button(onClick = {
                             val now = System.currentTimeMillis()
                             val wasRunning = snapshot.running
-                            snapshot = PokerClockStateMachine.setRunning(snapshot, !wasRunning, now)
+                            runClockCommand(if (wasRunning) "pause" else "start", {
+                                PokerClockStateMachine.setRunning(snapshot, !wasRunning, now)
+                            })
                             if (!wasRunning) {
                                 val statusId = snapshot.tournamentId
                                 scope.launch { runCatching { tournamentRepository.updateTournamentStatus(statusId, "active") }.onFailure { statusMessage = "Часы запущены локально; статус турнира не обновился на сервере." } }
@@ -237,12 +342,12 @@ fun PokerClockScreen(
                         }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = RoyalGold, contentColor = Color(0xFF171411))) {
                             Text(if (snapshot.running) "Пауза" else if (snapshot.deadlineEpochMillis == null) "Продолжить" else "Продолжить")
                         }
-                        OutlinedButton(onClick = { snapshot = PokerClockStateMachine.adjust(snapshot, -60_000L, clockNow) }, modifier = Modifier.weight(1f)) { Text("− 1 мин") }
-                        OutlinedButton(onClick = { snapshot = PokerClockStateMachine.adjust(snapshot, 60_000L, clockNow) }, modifier = Modifier.weight(1f)) { Text("+ 1 мин") }
+                        OutlinedButton(onClick = { runClockCommand("remove_time", { PokerClockStateMachine.adjust(snapshot, -60_000L, clockNow) }) }, modifier = Modifier.weight(1f)) { Text("− 1 мин") }
+                        OutlinedButton(onClick = { runClockCommand("add_time", { PokerClockStateMachine.adjust(snapshot, 60_000L, clockNow) }) }, modifier = Modifier.weight(1f)) { Text("+ 1 мин") }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { snapshot = PokerClockStateMachine.moveLevel(snapshot, -1, clockNow) }, modifier = Modifier.weight(1f), enabled = snapshot.currentIndex > 0) { Text("Предыдущий") }
-                        OutlinedButton(onClick = { snapshot = PokerClockStateMachine.moveLevel(snapshot, 1, clockNow) }, modifier = Modifier.weight(1f), enabled = snapshot.currentIndex < snapshot.levels.lastIndex) { Text("Следующий") }
+                        OutlinedButton(onClick = { runClockCommand("previous", { PokerClockStateMachine.moveLevel(snapshot, -1, clockNow) }) }, modifier = Modifier.weight(1f), enabled = snapshot.currentIndex > 0) { Text("Предыдущий") }
+                        OutlinedButton(onClick = { runClockCommand("next", { PokerClockStateMachine.moveLevel(snapshot, 1, clockNow) }) }, modifier = Modifier.weight(1f), enabled = snapshot.currentIndex < snapshot.levels.lastIndex) { Text("Следующий") }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { resetDialog = true }, modifier = Modifier.weight(1f)) { Text("Сбросить") }
@@ -250,7 +355,6 @@ fun PokerClockScreen(
                     }
                     Text("Состояние сохраняется на этом устройстве.", color = RoyalMuted, fontSize = 12.sp)
                 }
-                statusMessage?.let { Text(it, color = RoyalMuted, fontSize = 12.sp) }
                 Spacer(Modifier.height(2.dp))
             }
         }
@@ -266,13 +370,40 @@ fun PokerClockScreen(
             confirmButton = { TextButton(onClick = {
                 val tournamentId = snapshot.tournamentId
                 if (finishing) {
-                    snapshot = PokerClockSnapshot()
-                    scope.launch { runCatching { tournamentRepository.updateTournamentStatus(tournamentId, "completed") }.onFailure { statusMessage = "Часы остановлены локально; статус турнира не обновился на сервере." } }
-                } else snapshot = PokerClockSnapshot()
+                    runClockCommand("finish", { snapshot.copy(running = false, deadlineEpochMillis = null, pausedRemainingMillis = 0) })
+                    scope.launch { runCatching { tournamentRepository.updateTournamentStatus(tournamentId, "completed") }.onFailure { statusMessage = "Часы завершены, но статус турнира не обновился в Supabase." } }
+                } else {
+                    runClockCommand("reset", {
+                        snapshot.copy(
+                            currentIndex = 0,
+                            running = false,
+                            deadlineEpochMillis = null,
+                            pausedRemainingMillis = snapshot.levels.firstOrNull()?.durationMinutes?.times(60_000L) ?: 0
+                        )
+                    })
+                }
                 finishDialog = false
                 resetDialog = false
             }) { Text(if (finishing) "Завершить" else "Сбросить", color = RoyalGold) } },
             dismissButton = { TextButton(onClick = { finishDialog = false; resetDialog = false }) { Text("Отмена", color = RoyalMuted) } }
+        )
+    }
+
+    viewerToken?.let { token ->
+        AlertDialog(
+            onDismissRequest = { viewerToken = null },
+            containerColor = RoyalCard,
+            title = { Text("Подключение экрана", color = RoyalText) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Откройте на ноутбуке страницу:", color = RoyalMuted)
+                    Text("${BackendConfig.baseUrl.trimEnd('/')}/clock", color = RoyalGold)
+                    Text("Токен просмотра:", color = RoyalMuted)
+                    Text(token, color = RoyalText)
+                    Text("Токен действует 24 часа и даёт только доступ к просмотру часов.", color = RoyalMuted, fontSize = 12.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { viewerToken = null }) { Text("Готово", color = RoyalGold) } }
         )
     }
 }
