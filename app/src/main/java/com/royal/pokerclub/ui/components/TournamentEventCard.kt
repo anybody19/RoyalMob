@@ -71,6 +71,11 @@ fun TournamentEventCard(tournament: Tournament, featured: Boolean) {
             fontSize = 13.sp
         )
         HorizontalDivider(color = RoyalGold.copy(alpha = 0.7f))
+        tournament.lateRegistrationEnd?.let { lateEnd ->
+            lateEnd.toDisplayTimeOrNull()?.let { time ->
+                Text("Поздняя регистрация до $time", color = RoyalLightGold, fontSize = 12.sp)
+            }
+        }
         Text(
             "${tournament.startTime.toDisplayTime()}  ·  До ${tournament.maxPlayers} участников",
             color = RoyalText,
@@ -91,6 +96,9 @@ private fun String.toDisplayDate(): String {
 
 private fun String.toDisplayTime(): String =
     toLocalDateTime()?.format(DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("ru"))) ?: "Время не указано"
+
+private fun String.toDisplayTimeOrNull(): String? =
+    toLocalDateTime()?.format(DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("ru")))
 
 private fun String.toLocalDateTime() =
     runCatching { OffsetDateTime.parse(this).atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime() }.getOrNull()

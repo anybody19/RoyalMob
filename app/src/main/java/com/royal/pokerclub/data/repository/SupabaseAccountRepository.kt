@@ -1,7 +1,9 @@
 package com.royal.pokerclub.data.repository
 
+import android.util.Log
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
@@ -54,7 +56,14 @@ class SupabaseAccountRepository : AccountRepository {
 
     override suspend fun updateNickname(nickname: String) {
         require(nickname.matches(Regex("^[\\p{L}\\p{N}_.-]{3,20}$"))) { "Никнейм должен содержать от 3 до 20 букв, цифр, точек, дефисов или подчёркиваний." }
-        client.postgrest.rpc("set_my_nickname", buildJsonObject { put("p_nickname", nickname.trim()) })
+        try {
+            val result = client.postgrest.rpc("set_my_nickname", buildJsonObject { put("p_nickname", nickname.trim()) })
+            Log.i("ROYAL_PROFILE", "set_my_nickname rpc_succeeded return_type=void response_empty=${result.data.isEmpty()}")
+        } catch (failure: Throwable) {
+            val restError = generateSequence(failure) { it.cause }.filterIsInstance<PostgrestRestException>().firstOrNull()
+            Log.e("ROYAL_PROFILE", "set_my_nickname rpc_failed exception=${failure::class.java.simpleName} code=${restError?.code ?: "none"}")
+            throw failure
+        }
     }
 
     override suspend fun uploadAvatar(bytes: ByteArray, contentType: String): User {

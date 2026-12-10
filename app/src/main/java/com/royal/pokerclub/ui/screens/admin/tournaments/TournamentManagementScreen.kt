@@ -63,6 +63,8 @@ import com.royal.pokerclub.ui.theme.RoyalText
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.time.LocalDateTime
+import java.time.Duration
+import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -341,7 +343,7 @@ private fun TournamentEditorDialog(
     var maxPlayers by remember(tournament?.id) { mutableStateOf(tournament?.maxPlayers?.toString().orEmpty()) }
     var entryFee by remember(tournament?.id) { mutableStateOf(tournament?.entryFee?.toString().orEmpty()) }
     var startingStack by remember(tournament?.id) { mutableStateOf(tournament?.startingStack?.toString().orEmpty()) }
-    var lateRegistrationEnd by remember(tournament?.id) { mutableStateOf(tournament?.lateRegistrationEnd) }
+    var lateRegistrationMinutes by remember(tournament?.id) { mutableStateOf(tournament?.toLateRegistrationMinutes().orEmpty()) }
     var reentryAllowed by remember(tournament?.id) { mutableStateOf(tournament?.reentryAllowed ?: false) }
     var reentryFee by remember(tournament?.id) { mutableStateOf(tournament?.reentryFee?.toString().orEmpty()) }
     var reentryStack by remember(tournament?.id) { mutableStateOf(tournament?.reentryStack?.toString().orEmpty()) }
@@ -372,7 +374,7 @@ private fun TournamentEditorDialog(
                 FormTextField(maxPlayers, { maxPlayers = it }, "Максимум участников", numeric = true, required = true)
                 FormTextField(entryFee, { entryFee = it }, "Вход, ₽", numeric = true, required = true)
                 FormTextField(startingStack, { startingStack = it }, "Стартовый стек", numeric = true, required = true)
-                DateTimePickerField("Окончание поздней регистрации", lateRegistrationEnd.orEmpty(), { pickDateTime(context, lateRegistrationEnd.orEmpty(), { lateRegistrationEnd = it }) }, onClear = { lateRegistrationEnd = null })
+                FormTextField(lateRegistrationMinutes, { lateRegistrationMinutes = it }, "Поздняя регистрация, минут", numeric = true)
                 SwitchRow("Разрешить Re-entry", reentryAllowed) { reentryAllowed = it }
                 if (reentryAllowed) {
                     FormTextField(reentryFee, { reentryFee = it }, "Стоимость Re-entry, ₽", numeric = true, required = true)
@@ -393,6 +395,10 @@ private fun TournamentEditorDialog(
                 val parsedMaxPlayers = maxPlayers.toIntOrNull()
                 val parsedEntryFee = entryFee.toLongOrNull()
                 val parsedStartingStack = startingStack.toLongOrNull()
+                val parsedLateRegistrationMinutes = lateRegistrationMinutes.toLongOrNull()
+                val lateRegistrationEnd = parsedLateRegistrationMinutes?.let { minutes ->
+                    startTime.toInstantOrNull()?.plus(Duration.ofMinutes(minutes))?.atZone(ZoneId.systemDefault())?.toOffsetDateTime()?.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                }
                 val parsedReentryFee = if (reentryAllowed) reentryFee.toLongOrNull() else null
                 val parsedReentryStack = if (reentryAllowed) reentryStack.toLongOrNull() else null
                 val parsedMaxReentries = if (reentryAllowed) maxReentries.toIntOrNull() else null
@@ -403,6 +409,7 @@ private fun TournamentEditorDialog(
                     parsedMaxPlayers == null || parsedMaxPlayers <= 0 -> "Укажите положительное число участников."
                     parsedEntryFee == null || parsedEntryFee < 0 -> "Вход должен быть целым числом не меньше нуля."
                     parsedStartingStack == null || parsedStartingStack <= 0 -> "Стартовый стек должен быть больше нуля."
+                    lateRegistrationMinutes.isNotBlank() && (parsedLateRegistrationMinutes == null || parsedLateRegistrationMinutes < 0 || lateRegistrationEnd == null) -> "Укажите корректную продолжительность поздней регистрации в минутах."
                     reentryAllowed && (parsedReentryFee == null || parsedReentryFee < 0 || parsedReentryStack == null || parsedReentryStack <= 0 || parsedMaxReentries == null || parsedMaxReentries <= 0) -> "Проверьте стоимость, стек и максимум Re-entry."
                     addonAllowed && (parsedAddonFee == null || parsedAddonFee < 0 || parsedAddonStack == null || parsedAddonStack <= 0) -> "Проверьте стоимость и стек Add-on."
                     else -> null
@@ -546,4 +553,13 @@ private fun formatDateTime(value: String): String {
     return dateTime.format(DateTimeFormatter.ofPattern("dd.MM.yyyy · HH:mm", Locale.forLanguageTag("ru")))
 }
 
+private fun Tournament.toLateRegistrationMinutes(): String {
+    val start = startTime.toInstantOrNull() ?: return ""
+    val end = lateRegistrationEnd?.toInstantOrNull() ?: return ""
+    return Duration.between(start, end).toMinutes().takeIf { it >= 0 }?.toString().orEmpty()
+}
+
+private fun String.toInstantOrNull(): Instant? =
+    runCatching { OffsetDateTime.parse(this).toInstant() }.getOrNull()
+        ?: runCatching { LocalDateTime.parse(this).atZone(ZoneId.systemDefault()).toInstant() }.getOrNull()
 private fun formatRubles(amount: Long): String = NumberFormat.getIntegerInstance(Locale.forLanguageTag("ru-RU")).format(amount) + " ₽"

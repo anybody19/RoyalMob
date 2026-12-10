@@ -3,10 +3,8 @@ package com.royal.pokerclub.ui.screens.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -28,40 +26,49 @@ import androidx.compose.ui.unit.sp
 import com.royal.pokerclub.ui.theme.RoyalBackdrop
 import com.royal.pokerclub.ui.theme.RoyalCard
 import com.royal.pokerclub.ui.theme.RoyalLightGold
-import com.royal.pokerclub.ui.theme.RoyalMuted
 import com.royal.pokerclub.ui.theme.RoyalText
 
 @Composable
 fun NicknameSetupScreen(busy: Boolean, message: String?, onSave: (String) -> Unit) {
     var nickname by remember { mutableStateOf("") }
-    val valid = nickname.trim().matches(Regex("^[\\p{L}\\p{N}_.-]{3,20}$")) && !nickname.trim().startsWith("player_", true)
+    var validationMessage by remember { mutableStateOf<String?>(null) }
     Column(
         Modifier.fillMaxSize().background(RoyalBackdrop).padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(Modifier.fillMaxWidth().background(RoyalCard, RoundedCornerShape(12.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxWidth().background(RoyalCard, RoundedCornerShape(12.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("ROYAL", color = RoyalLightGold, fontSize = 34.sp, fontWeight = FontWeight.Medium)
-            Text("Выберите никнейм", color = RoyalText, fontSize = 24.sp, fontWeight = FontWeight.Medium)
-            Text("После подтверждения почты никнейм будет виден участникам клуба. Его можно изменить в профиле.", color = RoyalMuted, fontSize = 14.sp, lineHeight = 20.sp)
+            Text("Введите имя или никнейм", color = RoyalText, fontSize = 24.sp, fontWeight = FontWeight.Medium)
             OutlinedTextField(
                 value = nickname,
-                onValueChange = { nickname = it },
+                onValueChange = {
+                    nickname = it
+                    if (validationMessage != null) validationMessage = it.validateNickname()
+                },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Никнейм") },
-                supportingText = { Text("3–20 символов: буквы, цифры, точка, дефис или подчёркивание. player_ зарезервирован") },
+                label = { Text("Имя или никнейм") },
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = RoyalLightGold, focusedLabelColor = RoyalLightGold, cursorColor = RoyalLightGold, focusedTextColor = RoyalText, unfocusedTextColor = RoyalText)
             )
-            message?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 13.sp) }
+            (validationMessage ?: message)?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 13.sp) }
             Button(
-                onClick = { onSave(nickname.trim()) },
-                enabled = valid && !busy,
+                onClick = {
+                    val cleaned = nickname.trim()
+                    validationMessage = cleaned.validateNickname()
+                    if (validationMessage == null) onSave(cleaned)
+                },
+                enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = RoyalLightGold, contentColor = Color(0xFF17130D))
             ) { Text(if (busy) "Сохранение…" else "Продолжить") }
         }
-        Spacer(Modifier.height(20.dp))
     }
+}
+
+private fun String.validateNickname(): String? = when {
+    !matches(Regex("^[\\p{L}\\p{N}_.-]{3,20}$")) -> "Введите от 3 до 20 букв, цифр, точек, дефисов или подчёркиваний."
+    startsWith("player_", true) -> "Префикс player_ зарезервирован. Введите другое имя или никнейм."
+    else -> null
 }

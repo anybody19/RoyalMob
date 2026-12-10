@@ -18,6 +18,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -35,7 +40,14 @@ import com.royal.pokerclub.ui.theme.RoyalMuted
 @OptIn(ExperimentalMaterial3Api::class)
 fun TournamentsScreen(viewModel: TournamentViewModel, modifier: Modifier = Modifier) {
     val state = viewModel.state
+    var registrationClock by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(viewModel) { viewModel.load(forceRefresh = true) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000)
+            registrationClock = Instant.now()
+        }
+    }
 
     PullToRefreshBox(
         isRefreshing = state.isLoading,
@@ -82,8 +94,11 @@ fun TournamentsScreen(viewModel: TournamentViewModel, modifier: Modifier = Modif
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         TournamentEventCard(tournament, featured = false)
                         val isRegistered = tournament.id in state.registeredTournamentIds
-                        val canRegister = tournament.status.equals("upcoming", true) &&
-                            runCatching { OffsetDateTime.parse(tournament.startTime).toInstant().isAfter(Instant.now()) }.getOrDefault(false)
+                        val registrationDeadline = tournament.lateRegistrationEnd?.let { value ->
+                            runCatching { OffsetDateTime.parse(value).toInstant() }.getOrNull()
+                        } ?: runCatching { OffsetDateTime.parse(tournament.startTime).toInstant() }.getOrNull()
+                        val canRegister = (tournament.status.equals("upcoming", true) || tournament.status.equals("active", true)) &&
+                            registrationDeadline?.isAfter(registrationClock) == true
                         if (isRegistered || canRegister) {
                             Button(
                                 onClick = {

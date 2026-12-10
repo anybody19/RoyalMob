@@ -1,6 +1,8 @@
 package com.royal.pokerclub.navigation
 
+import android.util.Log
 import androidx.compose.material3.*
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.*
@@ -14,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.royal.pokerclub.ui.screens.home.HomeScreen
 import com.royal.pokerclub.ui.screens.profile.ProfileScreen
+import com.royal.pokerclub.ui.screens.profile.ProfileEditScreen
 import com.royal.pokerclub.ui.screens.rating.RatingScreen
 import com.royal.pokerclub.ui.screens.tournaments.TournamentsScreen
 import com.royal.pokerclub.ui.screens.tournaments.TournamentViewModel
@@ -25,6 +28,7 @@ import com.royal.pokerclub.ui.theme.RoyalMuted
 import com.royal.pokerclub.domain.repository.AccountRepository
 import com.royal.pokerclub.domain.repository.TournamentRepository
 import com.royal.pokerclub.domain.model.User
+import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import com.royal.pokerclub.ui.screens.auth.AuthScreen
 import com.royal.pokerclub.ui.screens.profile.NicknameSetupScreen
 import com.royal.pokerclub.ui.screens.admin.AdminScreen
@@ -44,6 +48,7 @@ private enum class Section(val title: String, val icon: RoyalNavigationIconType)
 @Composable
 fun RoyalApp(repository: AccountRepository, tournamentRepository: TournamentRepository, tournamentViewModel: TournamentViewModel, authCallbackVersion: Int = 0) {
     var selected by remember { mutableStateOf(Section.HOME) }
+    var editingProfile by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var sessionChecked by remember { mutableStateOf(false) }
     var signedIn by remember { mutableStateOf(false) }
@@ -124,12 +129,16 @@ fun RoyalApp(repository: AccountRepository, tournamentRepository: TournamentRepo
             scope.launch {
                 busy = true
                 authMessage = null
+                var saveStage = "rpc"
                 try {
                     repository.updateNickname(nickname)
+                    saveStage = "profile_refresh"
                     currentProfile = repository.getProfile()
                     isAdmin = currentProfile?.role == "admin"
                     nicknameSetupRequired = false
                 } catch (error: Throwable) {
+                    val restError = generateSequence(error) { it.cause }.filterIsInstance<PostgrestRestException>().firstOrNull()
+                    Log.e("ROYAL_PROFILE", "nickname_setup_failed stage=$saveStage exception=${error::class.java.simpleName} code=${restError?.code ?: "none"}")
                     authMessage = error.toRussianAuthMessage()
                 } finally {
                     busy = false
@@ -138,6 +147,8 @@ fun RoyalApp(repository: AccountRepository, tournamentRepository: TournamentRepo
         }
         return
     }
+
+    BackHandler(enabled = editingProfile) { editingProfile = false }
 
     val activeRegistrationIds = tournamentViewModel.state.registeredTournamentIds
     val nextRegisteredTournament = tournamentViewModel.state.tournaments.firstOrNull { it.id in activeRegistrationIds }
@@ -172,32 +183,54 @@ fun RoyalApp(repository: AccountRepository, tournamentRepository: TournamentRepo
             Section.HOME -> HomeScreen(tournamentViewModel, user, repository::downloadAvatar, Modifier.padding(padding), onProfileClick = { selected = Section.PROFILE })
             Section.EVENTS -> TournamentsScreen(tournamentViewModel, Modifier.padding(padding))
             Section.RANKING -> RatingScreen(Modifier.padding(padding))
-            Section.PROFILE -> ProfileScreen(user, nextRegisteredTournament, repository, Modifier.padding(padding), onProfileUpdated = { currentProfile = it }, onSignOut = {
-                scope.launch {
-                    busy = true
-                    try {
-                        repository.signOut()
-                        signedIn = false
-                        isAdmin = false
-                        currentProfile = null
-                        nicknameSetupRequired = false
-                        authMessage = null
-                    } catch (error: Throwable) {
-                        authMessage = error.toRussianAuthMessage()
-                    } finally { busy = false }
-                }
-            })
+            Section.PROFILE -> if (editingProfile) {
+                ProfileEditScreen(user, repository, Modifier.padding(padding), onProfileUpdated = { currentProfile = it }, onBack = { editingProfile = false })
+            } else {
+                ProfileScreen(user, nextRegisteredTournament, repository::downloadAvatar, Modifier.padding(padding), onEditProfile = { editingProfile = true }, onSignOut = {
+                    scope.launch {
+                        busy = true
+                        try {
+                            repository.signOut()
+                            signedIn = false
+                            isAdmin = false
+                            currentProfile = null
+                            nicknameSetupRequired = false
+                            authMessage = null
+                        } catch (error: Throwable) {
+                            authMessage = error.toRussianAuthMessage()
+                        } finally { busy = false }
+                    }
+                })
+            }
             Section.ADMIN -> if (isAdmin) AdminScreen(tournamentRepository, Modifier.padding(padding)) else HomeScreen(tournamentViewModel, user, repository::downloadAvatar, Modifier.padding(padding), onProfileClick = { selected = Section.PROFILE })
         }
     }
 }
 
 private fun Throwable.toRussianAuthMessage(): String {
-    if (generateSequence(this) { it.cause }.any { it is IOException }) return "Нет подключения к интернету. Проверьте сеть и попробуйте снова."
-    val raw = message.orEmpty().lowercase()
+    val causes = generateSequence(this) { it.cause }.toList()
+    if (causes.any { it is IOException }) return "Нет подключения к интернету. Проверьте сеть и попробуйте снова."
+    val restError = causes.filterIsInstance<PostgrestRestException>().firstOrNull()
+    val raw = causes.mapNotNull { it.message }.joinToString(" ").lowercase()
+    when (restError?.code?.uppercase()) {
+        "23505" -> return "Это имя или никнейм уже занят. Выберите другой."
+        "22023" -> return if ("player_" in raw) "Префикс player_ зарезервирован. Введите другое имя или никнейм." else "Имя или никнейм должен содержать от 3 до 20 букв, цифр, точек, дефисов или подчёркиваний."
+        "42501" -> return when {
+            "почту" in raw || "email" in raw -> "Подтвердите электронную почту и войдите снова."
+            "никнейм" in raw || "профиле" in raw -> "Сначала выберите имя или никнейм."
+            else -> "У аккаунта нет доступа к сохранению профиля. Проверьте права RPC set_my_nickname в Supabase."
+        }
+        "28000" -> return "Сессия истекла. Войдите в аккаунт снова."
+        "P0002" -> return "Профиль не найден. Повторите вход или обратитесь к администратору клуба."
+        "PGRST202" -> return "Supabase не находит функцию set_my_nickname. Проверьте её имя, параметр p_nickname и обновление схемы API."
+        "PGRST301", "PGRST302" -> return "Сессия авторизации недействительна. Войдите в аккаунт снова."
+    }
     return when {
         "23505" in raw || "уже занят" in raw || "duplicate key" in raw -> "Этот никнейм уже занят. Выберите другой."
         "подтвердите электронную почту" in raw || "email not confirmed" in raw -> "Сначала подтвердите электронную почту."
+        "pgrst202" in raw || "could not find the function" in raw -> "Supabase не находит функцию set_my_nickname. Проверьте её имя, параметр p_nickname и обновление схемы API."
+        "timeout" in raw || "timed out" in raw -> "Сервер не ответил вовремя. Проверьте подключение и повторите попытку."
+        "row-level security" in raw || "permission denied" in raw -> "Supabase запретил изменение профиля. Проверьте права RPC set_my_nickname."
         "invalid login" in raw || "invalid_credentials" in raw || "invalid credentials" in raw -> "Неверная почта или пароль. Проверьте данные и попробуйте снова."
         "already registered" in raw || "user_already_exists" in raw -> "Аккаунт с этой почтой уже существует. Войдите или используйте другую почту."
         "password" in raw && ("weak" in raw || "short" in raw || "least" in raw) -> "Пароль слишком короткий. Используйте пароль не короче 6 символов."

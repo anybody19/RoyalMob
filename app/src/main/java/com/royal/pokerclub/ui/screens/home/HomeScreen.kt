@@ -78,12 +78,12 @@ fun HomeScreen(viewModel: TournamentViewModel, user: User, avatarLoader: suspend
                     Image(
                         painter = painterResource(R.drawable.royal_crown),
                         contentDescription = "Корона клуба ROYAL",
-                        modifier = Modifier.size(width = 76.dp, height = 56.dp),
+                        modifier = Modifier.size(width = 92.dp, height = 68.dp),
                         contentScale = ContentScale.Fit
                     )
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text("ROYAL", color = RoyalLightGold, fontFamily = RoyalDisplayFont, fontSize = 30.sp, letterSpacing = 2.5.sp, fontWeight = FontWeight.Bold)
+                        Text("ROYAL", color = RoyalLightGold, fontFamily = RoyalDisplayFont, fontSize = 33.sp, letterSpacing = 2.5.sp, fontWeight = FontWeight.ExtraBold)
                         Text("КЛУБ СПОРТИВНОГО ПОКЕРА", color = RoyalMuted, fontSize = 9.sp, letterSpacing = 1.5.sp)
                     }
                 }
@@ -95,12 +95,12 @@ fun HomeScreen(viewModel: TournamentViewModel, user: User, avatarLoader: suspend
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Твоё место за столом", color = RoyalLightGold, fontFamily = RoyalDisplayFont, fontSize = 26.sp, fontWeight = FontWeight.Medium)
-                        Text(user.nickname, color = RoyalText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text("Твоё место за столом", color = RoyalLightGold, fontFamily = RoyalDisplayFont, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                        Text(user.nickname, color = RoyalText, fontSize = 27.sp, fontWeight = FontWeight.Bold)
                     }
                     RoyalAvatar(
                         user.avatarPath,
-                        Modifier.size(56.dp).clickable(onClick = onProfileClick),
+                        Modifier.size(64.dp).clickable(onClick = onProfileClick),
                         avatarLoader
                     )
                 }
@@ -117,7 +117,7 @@ fun HomeScreen(viewModel: TournamentViewModel, user: User, avatarLoader: suspend
                         Text(state.error, color = RoyalMuted, fontSize = 13.sp)
                         TextButton(onClick = { viewModel.load(forceRefresh = true) }) { Text("Повторить", color = RoyalLightGold) }
                     }
-                    upcoming.isEmpty() -> Text("Ближайших турниров пока нет.", color = RoyalMuted, fontSize = 14.sp)
+                    upcoming.isEmpty() -> Text("Ближайших турниров пока нет", color = RoyalMuted, fontSize = 14.sp)
                     else -> TournamentEventCard(upcoming.first(), featured = true)
                 }
                 if (state.error != null && state.tournaments.isNotEmpty()) {
@@ -140,7 +140,7 @@ fun HomeScreen(viewModel: TournamentViewModel, user: User, avatarLoader: suspend
         }
         item {
             Column(Modifier.fillMaxWidth().background(RoyalCard, RoundedCornerShape(8.dp)).padding(18.dp)) {
-                Text("О КЛУБЕ", color = RoyalGold, fontSize = 10.sp, letterSpacing = 2.sp)
+                Text("О клубе", color = RoyalGold, fontSize = 10.sp, letterSpacing = 2.sp)
                 Spacer(Modifier.height(8.dp))
                 Text("ROYAL — закрытый клуб для тех, кто ценит игру, атмосферу и достойную компанию.", color = RoyalText, fontSize = 14.sp, lineHeight = 21.sp)
             }
